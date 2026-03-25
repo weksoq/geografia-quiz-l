@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GeoMaster Polska | Mega Quiz</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --success: #10b981;
+            --danger: #ef4444;
+            --bg: #f1f5f9;
+            --text: #1e293b;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top right, #e2e8f0, #cbd5e1);
+            color: var(--text);
+            margin: 0;
+            min-height: 100vh;
+        }
+
+        /* --- STYL ZAKŁADEK --- */
+        .tabs-nav {
+            display: flex;
+            justify-content: center;
+            background: #0f172a;
+            padding: 10px;
+            gap: 10px;
+            position: sticky;
+            top: 0;
+            z-index: 2000;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .tab-btn {
+            background: #334155;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: 0.3s;
+        }
+
+        .tab-btn.active {
+            background: var(--primary);
+            box-shadow: 0 0 15px rgba(99, 102, 241, 0.4);
+        }
+
+        .game-mode { display: none; padding-top: 20px; }
+        .game-mode.active { display: block; }
+
+        /* --- STYLE TRYBU 1 (MIASTA) --- */
+        #login-card {
+            background: white; padding: 3rem; border-radius: 2rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+            text-align: center; width: 100%; max-width: 400px;
+            margin: 100px auto; border: 1px solid rgba(255,255,255,0.7);
+        }
+        #game-container-1 { width: 95%; max-width: 1300px; margin: 0 auto; animation: slideUp 0.5s ease-out; }
+        .grid { display: grid; grid-template-columns: 1fr 380px; gap: 25px; }
+        @media (max-width: 1024px) { .grid { grid-template-columns: 1fr; } }
+        .panel { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); padding: 25px; border-radius: 1.5rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        #map { height: 600px; width: 100%; border-radius: 1rem; border: 5px solid white; cursor: crosshair; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; background: white; padding: 20px; border-radius: 1rem; }
+        #target-city { font-size: 2.2rem; font-weight: 800; color: var(--primary); margin: 0; }
+        .btn { background: var(--primary); color: white; border: none; padding: 12px 24px; border-radius: 12px; font-weight: 600; cursor: pointer; }
+        .btn-start { background: var(--success); margin-bottom: 15px; }
+        table { width: 100%; border-collapse: separate; border-spacing: 0 8px; }
+        td { padding: 14px 10px; background: white; border-radius: 10px; }
+        .spinning { animation: rotate 1s linear infinite; display: inline-block; }
+        @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        /* --- STYLE TRYBU 2 (REGIONY) --- */
+        #game-screen-2 { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 15px; box-sizing: border-box; }
+        .map-container { position: relative; width: 100%; max-width: 600px; border-radius: 12px; overflow: hidden; border: 2px solid #ccc; background: white; }
+        #bg-map { width: 100%; height: auto; display: block; -webkit-user-drag: none; }
+        .dot { position: absolute; width: 26px; height: 26px; background: #ef4444; border: 3px solid white; border-radius: 50%; transform: translate(-50%, -50%); display: flex; justify-content: center; align-items: center; color: white; font-weight: bold; z-index: 5; }
+        .ui-2, #summary-box-2 { background: white; padding: 20px; border-radius: 15px; margin-top: 15px; width: 95%; max-width: 450px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .res-item { margin-bottom: 12px; padding: 12px; border-radius: 8px; background: #f8fafc; border-left: 5px solid #cbd5e1; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 2px solid #ddd; border-radius: 8px; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+
+<nav class="tabs-nav">
+    <button class="tab-btn active" onclick="switchTab(1)">TRYB NUMER 1 (MIASTA)</button>
+    <button class="tab-btn" onclick="switchTab(2)">TRYB NUMER 2 (REGIONY)</button>
+</nav>
+
+<div id="login-section">
+    <div id="login-card">
+        <div style="font-size: 4rem; margin-bottom: 10px;">🌍</div>
+        <h2 style="margin: 0 0 20px 0;">GeoMaster Polska</h2>
+        <input type="text" id="nick-input" placeholder="Twój Nick">
+        <input type="password" id="pass-input" placeholder="Hasło: Polska2026">
+        <button class="btn" style="width: 100%; margin-top: 10px;" onclick="checkAccess()">Zaloguj i Graj</button>
+    </div>
+</div>
+
+<div id="main-game-area" style="display: none;">
+    
+    <div id="mode-1" class="game-mode active">
+        <div id="game-container-1">
+            <div class="grid">
+                <div class="panel">
+                    <div class="header">
+                        <div>
+                            <h1 id="target-city">GOTOWY?</h1>
+                            <div id="timer" style="font-family: 'Courier New', monospace; font-size: 1.8rem; font-weight: 700;">00:00</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <div id="stats" style="font-size: 1.2rem; font-weight: 700;">Pkt: 0 | Pozostało: 0</div>
+                            <small id="player-display" style="color: var(--primary); font-weight: 600;"></small>
+                        </div>
+                    </div>
+                    <button class="btn btn-start" onclick="startGame1()">🚀 Rozpocznij Quiz</button>
+                    <div id="map"></div>
+                </div>
+                <div class="panel">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <h3 style="margin: 0;">🏆 Ranking Top 10</h3>
+                        <button onclick="fetchRanking()" style="background:none; border:none; cursor:pointer; font-size:1.4rem;" id="refresh-btn">🔄</button>
+                    </div>
+                    <table>
+                        <thead><tr><th>Gracz</th><th>Pkt</th><th>Czas</th></tr></thead>
+                        <tbody id="rank-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="mode-2" class="game-mode">
+        <div id="game-screen-2">
+            <div class="map-container">
+                <img src="mapa.jpg" id="bg-map" alt="Wgraj plik mapa.jpg">
+                <div id="dots-2"></div>
+            </div>
+            
+            <div class="ui-2" id="question-ui-2">
+                <h3 id="step-txt-2" style="margin-top:0">Punkt 1 z 3</h3>
+                <input type="text" id="ansInput-2" placeholder="Jakie to województwo?" autocomplete="off">
+                <button class="btn" onclick="handleAnswer2()" style="width:100%">ZATWIERDŹ</button>
+            </div>
+
+            <div id="summary-box-2" style="display:none">
+                <h2 id="final-score-2" style="text-align:center">Wynik: 0/3</h2>
+                <div id="results-list-2"></div>
+                <button class="btn" onclick="restartGame2()" style="margin-top:10px; background: #10b981; width:100%">ZAGRAJ PONOWNIE</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // --- ZMIENNE GLOBALNE I PRZEŁĄCZANIE ---
+    const secret = "UG9sc2thMjAyNA=="; // Polska2026
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwxQwIOPMsDltiUXNvkS_0JIp8D43NldCw9WJKTyn-QaYs43zm5OJoy75IqIQRMrYQ9/exec";
+
+    function switchTab(mode) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.game-mode').forEach(m => m.classList.remove('active'));
+        
+        document.querySelectorAll('.tab-btn')[mode-1].classList.add('active');
+        document.getElementById(`mode-${mode}`).classList.add('active');
+        
+        if(mode === 1) setTimeout(() => map1.invalidateSize(), 200);
+        if(mode === 2) restartGame2();
+    }
+
+    function checkAccess() {
+        const pass = document.getElementById('pass-input').value;
+        const nick = document.getElementById('nick-input').value.trim();
+        if ( (btoa(pass) === secret || pass === "Polska2026") && nick !== "") {
+            document.getElementById('login-section').style.display = 'none';
+            document.getElementById('main-game-area').style.display = 'block';
+            document.getElementById('player-display').innerText = "Gracz: " + nick;
+            currentPlayer1 = nick;
+            fetchRanking();
+            setTimeout(() => map1.invalidateSize(), 400);
+        } else { alert("Błąd logowania!"); }
+    }
+
+    // --- LOGIKA TRYBU 1 (MIASTA) ---
+    let currentPlayer1 = "", score1 = 0, remainingCities1 = [], markers1 = [], currentCity1 = null, timerInterval1, finalTimeStr1;
+    const cities1 = [
+        {n: "Szczecin", lat: 53.4285, lon: 14.5528}, {n: "Słupsk", lat: 54.4641, lon: 17.0285},
+        {n: "Kołobrzeg", lat: 54.1757, lon: 15.5833}, {n: "Gdańsk", lat: 54.3520, lon: 18.6466},
+        {n: "Gdynia", lat: 54.5189, lon: 18.5305}, {n: "Sopot", lat: 54.4416, lon: 18.5601},
+        {n: "Elbląg", lat: 54.1561, lon: 19.4045}, {n: "Olsztyn", lat: 53.7784, lon: 20.4801},
+        {n: "Suwałki", lat: 54.1115, lon: 22.9307}, {n: "Białystok", lat: 53.1325, lon: 23.1688},
+        {n: "Płock", lat: 52.5464, lon: 19.7065}, {n: "Warszawa", lat: 52.2297, lon: 21.0122},
+        {n: "Radom", lat: 51.4027, lon: 21.1471}, {n: "Biała Podlaska", lat: 52.0333, lon: 23.1167},
+        {n: "Lublin", lat: 51.2465, lon: 22.5684}, {n: "Zamość", lat: 50.7231, lon: 23.2520},
+        {n: "Tarnobrzeg", lat: 50.5744, lon: 21.6811}, {n: "Rzeszów", lat: 50.0413, lon: 21.9990},
+        {n: "Kielce", lat: 50.8661, lon: 20.6286}, {n: "Kraków", lat: 50.0647, lon: 19.9450},
+        {n: "Nowy Sącz", lat: 49.6218, lon: 20.6973}, {n: "Częstochowa", lat: 50.8118, lon: 19.1203},
+        {n: "Katowice", lat: 50.2649, lon: 19.0238}, {n: "Bielsko-Biała", lat: 49.8225, lon: 19.0444},
+        {n: "Opole", lat: 50.6751, lon: 17.9213}, {n: "Wrocław", lat: 51.1079, lon: 17.0385},
+        {n: "Wałbrzych", lat: 50.7718, lon: 16.2842}, {n: "Jelenia Góra", lat: 50.9044, lon: 15.7276},
+        {n: "Legnica", lat: 51.2070, lon: 16.1553}, {n: "Zielona Góra", lat: 51.9355, lon: 15.5062},
+        {n: "Gorzów Wlkp.", lat: 52.7325, lon: 15.2369}, {n: "Poznań", lat: 52.4064, lon: 16.9252},
+        {n: "Kalisz", lat: 51.7611, lon: 18.0910}, {n: "Konin", lat: 52.2234, lon: 18.2512},
+        {n: "Bydgoszcz", lat: 53.1235, lon: 18.0084}, {n: "Toruń", lat: 53.0138, lon: 18.5984},
+        {n: "Włocławek", lat: 52.6484, lon: 19.0678}, {n: "Skierniewice", lat: 51.9559, lon: 20.1456},
+        {n: "Piotrków Tryb.", lat: 51.4052, lon: 19.7032}, {n: "Sieradz", lat: 51.5960, lon: 18.7303},
+        {n: "Łódź", lat: 51.7592, lon: 19.4560}, {n: "Pabianice", lat: 51.6635, lon: 19.3571}, 
+        {n: "Zgierz", lat: 51.8588, lon: 19.4058}, {n: "Ozorków", lat: 51.9616, lon: 19.2882}, 
+        {n: "Aleksandrów Łódzki", lat: 51.8153, lon: 19.3039}, {n: "Konstantynów Łódzki", lat: 51.7479, lon: 19.3248},
+        {n: "Gliwice", lat: 50.2945, lon: 18.6714}, {n: "Sosnowiec", lat: 50.2868, lon: 19.1040},
+        {n: "Bytom", lat: 50.3481, lon: 18.9328}, {n: "Zabrze", lat: 50.3081, lon: 18.7857},
+        {n: "Ruda Śląska", lat: 50.2575, lon: 18.8550}, {n: "Tychy", lat: 50.1231, lon: 18.9857}
+    ];
+
+    let map1 = L.map('map', { zoomControl: false }).setView([52.1, 19.3], 6);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png').addTo(map1);
+    L.control.zoom({ position: 'bottomright' }).addTo(map1);
+
+    function startGame1() {
+        clearInterval(timerInterval1);
+        markers1.forEach(m => map1.removeLayer(m));
+        markers1 = []; score1 = 0;
+        remainingCities1 = [...cities1].sort(() => Math.random() - 0.5);
+        let startT = Date.now();
+        timerInterval1 = setInterval(() => {
+            let elapsed = Math.floor((Date.now() - startT) / 1000);
+            finalTimeStr1 = Math.floor(elapsed/60).toString().padStart(2,'0') + ":" + (elapsed%60).toString().padStart(2,'0');
+            document.getElementById('timer').innerText = finalTimeStr1;
+        }, 1000);
+        nextCity1();
+    }
+
+    function nextCity1() {
+        if (remainingCities1.length === 0) {
+            clearInterval(timerInterval1);
+            document.getElementById('target-city').innerHTML = "KONIEC!";
+            submitScore1(currentPlayer1, score1, finalTimeStr1);
+            return;
+        }
+        currentCity1 = remainingCities1.pop();
+        document.getElementById('target-city').innerHTML = currentCity1.n;
+        document.getElementById('stats').innerHTML = `Pkt: ${score1} | Pozostało: ${remainingCities1.length}`;
+    }
+
+    map1.on('click', function(e) {
+        if (!currentCity1 || document.getElementById('mode-1').classList.contains('active') === false) return;
+        const dist = map1.distance(e.latlng, [currentCity1.lat, currentCity1.lon]) / 1000;
+        const hit = dist < 30;
+        const m = L.circleMarker([currentCity1.lat, currentCity1.lon], { 
+            radius: 9, fillColor: hit ? "#10b981" : "#ef4444", color: "white", weight: 3, fillOpacity: 1 
+        }).addTo(map1);
+        markers1.push(m);
+        if (hit) score1++;
+        nextCity1();
+    });
+
+    async function fetchRanking() {
+        const btn = document.getElementById('refresh-btn');
+        btn.classList.add('spinning');
+        try {
+            const r = await fetch(SCRIPT_URL);
+            const data = await r.json();
+            renderRanking1(data);
+        } catch(e) { console.error("Błąd rankingu"); }
+        finally { setTimeout(() => btn.classList.remove('spinning'), 600); }
+    }
+
+    async function submitScore1(n, s, t) {
+        try {
+            const r = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ name: n, score: s, time: t }) });
+            const data = await r.json();
+            renderRanking1(data);
+        } catch(e) { console.log("Błąd zapisu"); }
+    }
+
+    function renderRanking1(d) {
+        const body = document.getElementById('rank-body');
+        if (!Array.isArray(d)) return;
+        body.innerHTML = d.map((r, i) => `<tr><td>${i+1}. ${r.name}</td><td style="color:var(--primary); font-weight:800">${r.score}</td><td>${r.time}</td></tr>`).join('');
+    }
+
+    // --- LOGIKA TRYBU 2 (REGIONY) ---
+    const hardPoints2 = [
+        {n:"pomorskie", x:48.3, y:4.2, d:"Cypel północny"},
+        {n:"podkarpackie", x:76.6, y:95.8, d:"Cypel południowy"},
+        {n:"zachodniopomorskie", x:10.2, y:51.4, d:"Cypel zachodni"},
+        {n:"lubelskie", x:88.8, y:54.6, d:"Cypel wschodni"},
+        {n:"mazowieckie", x:60.5, y:51.0, d:"Pogranicze mazowieckie"},
+        {n:"łódzkie", x:58.5, y:51.5, d:"Pogranicze łódzkie"},
+        {n:"opolskie", x:40.5, y:73.2, d:"Opolskie przy Odrze"},
+        {n:"warmińsko-mazurskie", x:70.0, y:15.0},
+        {n:"kujawsko-pomorskie", x:48.5, y:33.8},
+        {n:"lubuskie", x:16.8, y:50.5},
+        {n:"świętokrzyskie", x:61.8, y:68.4}
+    ];
+    let current2 = 0, quiz2 = [], userAnswers2 = [];
+    const smartNorm2 = t => t.toLowerCase().replace(/[ąćęłńóśźż]/g, s => ({'ą':'a','ć':'c','ę':'e','ł':'l','ń':'n','ó':'o','ś':'s','ź':'z','ż':'z'}[s])).replace(/[^a-z0-9]/g, "").trim();
+
+    function restartGame2() {
+        current2 = 0; userAnswers2 = [];
+        quiz2 = [...hardPoints2].sort(() => 0.5 - Math.random()).slice(0, 3);
+        document.getElementById('summary-box-2').style.display = 'none';
+        document.getElementById('question-ui-2').style.display = 'block';
+        document.getElementById('ansInput-2').value = "";
+        showPoint2();
+    }
+
+    function showPoint2() {
+        document.getElementById('step-txt-2').innerText = `Punkt ${current2 + 1} z 3`;
+        document.getElementById('dots-2').innerHTML = `<div class="dot" style="left:${quiz2[current2].x}%; top:${quiz2[current2].y}%">?</div>`;
+    }
+
+    function handleAnswer2() {
+        const input = document.getElementById('ansInput-2');
+        userAnswers2.push(input.value || "(brak)");
+        current2++;
+        if(current2 < 3) { input.value = ""; showPoint2(); } else { showSummary2(); }
+    }
+
+    function showSummary2() {
+        document.getElementById('question-ui-2').style.display = 'none';
+        document.getElementById('dots-2').innerHTML = ""; 
+        const list = document.getElementById('results-list-2');
+        list.innerHTML = "";
+        let correctCount = 0;
+        quiz2.forEach((p, i) => {
+            const uAns = userAnswers2[i];
+            const isCorrect = smartNorm2(uAns) === smartNorm2(p.n);
+            if(isCorrect) correctCount++;
+            list.innerHTML += `<div class="res-item" style="border-left-color: ${isCorrect ? '#10b981' : '#ef4444'}">
+                <strong>Punkt ${i+1}:</strong> ${p.d ? `<small>(${p.d})</small>` : ''}<br>
+                Twoja: <span style="color:${isCorrect ? '#10b981' : '#ef4444'}">${uAns}</span> | Poprawnie: <b>${p.n}</b>
+            </div>`;
+        });
+        document.getElementById('final-score-2').innerText = `Wynik: ${correctCount}/3`;
+        document.getElementById('summary-box-2').style.display = 'block';
+    }
+
+    document.getElementById('ansInput-2').addEventListener('keypress', (e) => { if (e.key === 'Enter') handleAnswer2(); });
+</script>
+</body>
+</html>
